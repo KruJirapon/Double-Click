@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>เกมจับคู่สัตว์หรรษา ฝึกดับเบิ้ลคลิก!</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Mitr:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Mitr', sans-serif;
+            background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+            margin: 0;
+            overflow: hidden;
+            touch-action: manipulation; /* ป้องกันการซูมเมื่อดับเบิ้ลคลิกบนจอมือถือ */
+        }
+
+        /* 3D Card Flip Effects */
+        .perspective-1000 { perspective: 1000px; }
+        .transform-style-3d { transform-style: preserve-3d; }
+        .backface-hidden { backface-visibility: hidden; }
+        .rotate-y-180 { transform: rotateY(180deg); }
+
+        .card-inner {
+            transition: transform 0.5s cubic-bezier(0.4, 0.2, 0.2, 1);
+        }
+
+        .card.flipped .card-inner {
+            transform: rotateY(180deg);
+        }
+
+        /* Wiggle animation for Single Click */
+        @keyframes wiggle {
+            0%, 100% { transform: rotate(0deg); }
+            25% { transform: rotate(-8deg) scale(1.05); }
+            50% { transform: rotate(8deg) scale(1.05); }
+            75% { transform: rotate(-4deg) scale(1.05); }
+        }
+        .wiggle { animation: wiggle 0.4s ease-in-out; }
+
+        /* Level 3: Spin Out Animation */
+        @keyframes spinOut {
+            0% { transform: rotateY(180deg) scale(1); opacity: 1; }
+            50% { transform: rotateY(360deg) scale(1.2); opacity: 1; }
+            100% { transform: rotateY(720deg) scale(0); opacity: 0; display: none; }
+        }
+        .spin-out { animation: spinOut 0.8s forwards; }
+
+        /* Level 4: Floating Animation */
+        @keyframes float {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-15px); }
+        }
+        .floating { animation: float 3s ease-in-out infinite; }
+
+        /* Level 6: Glow Animation for Single Click */
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 15px 5px rgba(255, 255, 0, 0.6); }
+            50% { box-shadow: 0 0 30px 10px rgba(255, 255, 0, 0.9); }
+        }
+        .glow-effect { animation: pulseGlow 1.5s infinite; border: 3px solid #ffde00; }
+
+        /* Hint Hand Animation */
+        @keyframes doubleClickHint {
+            0% { transform: scale(1) translateY(0); }
+            15% { transform: scale(0.8) translateY(10px); } /* Click 1 */
+            30% { transform: scale(1) translateY(0); }
+            45% { transform: scale(0.8) translateY(10px); } /* Click 2 */
+            60% { transform: scale(1) translateY(0); }
+            100% { transform: scale(1) translateY(0); }
+        }
+        .hint-hand {
+            position: absolute;
+            font-size: 3rem;
+            z-index: 50;
+            pointer-events: none;
+            animation: doubleClickHint 1.5s infinite;
+            filter: drop-shadow(2px 4px 6px rgba(0,0,0,0.3));
+        }
+
+        /* Shuffle Animation for Level 5 Trap */
+        @keyframes shuffleCenter {
+            0% { transform: translate(0, 0) scale(1); opacity: 1; }
+            50% { transform: translate(var(--tx), var(--ty)) scale(0.5); opacity: 0; }
+            100% { transform: translate(0, 0) scale(1); opacity: 1; }
+        }
+        .shuffling { animation: shuffleCenter 0.8s ease-in-out forwards; }
+
+        /* Backgrounds for specific levels */
+        .bg-level-4 { background: linear-gradient(to bottom, #0099cc 0%, #003366 100%); }
+        .bg-level-5 { background: linear-gradient(to bottom, #2e7d32 0%, #1b5e20 100%); }
+        .bg-level-6 { background: linear-gradient(to bottom, #0f2027, #203a43, #2c5364); color: white; }
+
+        /* Confetti */
+        .confetti { position: absolute; width: 10px; height: 10px; z-index: 100; }
+        
+        /* Rocket Animation for Ending */
+        @keyframes blastOff {
+            0% { transform: translateY(100vh) scale(1); }
+            50% { transform: translateY(30vh) scale(1.5); }
+            100% { transform: translateY(-50vh) scale(0.5); }
+        }
+        .rocket-fly { animation: blastOff 4s ease-in forwards; }
+    </style>
+</head>
+<body class="w-screen h-screen flex flex-col items-center justify-center relative transition-colors duration-1000">
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-white bg-opacity-90 backdrop-blur-sm">
+        <h1 class="text-5xl md:text-6xl font-bold text-pink-500 mb-6 drop-shadow-md text-center">🐾 เกมจับคู่สัตว์หรรษา 🐾</h1>
+        <p class="text-xl md:text-2xl text-gray-700 mb-8 text-center max-w-2xl px-4">
+            ยินดีต้อนรับหนูๆ! เกมนี้เราจะมาฝึก <b>"ดับเบิ้ลคลิก" (กด 2 ทีติดกัน)</b> <br>เพื่อเปิดแผ่นป้ายหาคู่สัตว์ที่เหมือนกันนะ!
+        </p>
+        <button onclick="startGame()" class="px-8 py-4 bg-green-500 hover:bg-green-600 text-white text-3xl font-bold rounded-full shadow-lg transform transition hover:scale-110 active:scale-95 border-4 border-green-300">
+            ▶️ เริ่มเล่นเลย!
+        </button>
+    </div>
+
+    <!-- UI Header -->
+    <div id="game-header" class="w-full h-20 px-6 flex justify-between items-center hidden relative z-10">
+        <div class="text-2xl md:text-3xl font-bold text-white drop-shadow-md px-4 py-2 rounded-2xl bg-black bg-opacity-30" id="level-title">
+            ด่านที่ 1: ทักทายสัตว์เลี้ยง
+        </div>
+        
+        <!-- Star Power for Level 6 -->
+        <div id="star-power" class="hidden flex space-x-2 text-4xl">
+            <span class="star" id="star-1">⭐</span>
+            <span class="star" id="star-2">⭐</span>
+            <span class="star" id="star-3">⭐</span>
+        </div>
+    </div>
+
+    <!-- Game Board Container -->
+    <div id="game-board-container" class="flex-1 w-full flex items-center justify-center p-4 relative z-10 hidden">
+        <div id="game-board" class="grid gap-4 w-full max-w-4xl max-h-full justify-center items-center">
+            <!-- Cards will be injected here -->
+        </div>
+    </div>
+
+    <!-- Hint Element -->
+    <div id="hint-pointer" class="hint-hand hidden">👆</div>
+
+    <!-- Message Overlay (Level Complete / Game Over) -->
+    <div id="message-overlay" class="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black bg-opacity-60 hidden backdrop-blur-sm">
+        <div class="bg-white rounded-3xl p-8 md:p-12 text-center transform transition-all shadow-2xl border-8 border-yellow-400 max-w-lg w-full mx-4">
+            <h2 id="msg-title" class="text-4xl md:text-5xl font-bold text-yellow-500 mb-4">เก่งมาก!</h2>
+            <p id="msg-desc" class="text-xl md:text-2xl text-gray-600 mb-8">หนูผ่านด่านนี้แล้ว ไปด่านต่อไปกันเถอะ</p>
+            <div id="msg-icon" class="text-6xl md:text-8xl mb-8 animate-bounce">🏆</div>
+            <button id="msg-btn" onclick="nextLevel()" class="px-8 py-4 bg-blue-500 hover:bg-blue-600 text-white text-2xl font-bold rounded-full shadow-lg transform transition hover:scale-105 active:scale-95 border-4 border-blue-300 w-full">
+                ไปด่านต่อไป ➡️
+            </button>
+        </div>
+    </div>
+
+    <!-- Victory Ending Screen -->
+    <div id="victory-screen" class="absolute inset-0 z-50 hidden bg-gradient-to-b from-indigo-900 to-black overflow-hidden flex flex-col items-center justify-center text-white">
+        <div class="text-center z-10 relative">
+            <h1 class="text-5xl md:text-7xl font-bold text-yellow-400 mb-6 drop-shadow-xl animate-pulse">🎉 ยินดีด้วย! 🎉</h1>
+            <h2 class="text-3xl md:text-4xl font-semibold mb-4">หนูคือ "นักดับเบิ้ลคลิกมือหนึ่ง"</h2>
+            <p class="text-xl md:text-2xl text-blue-200 mb-8 max-w-2xl px-4">สำเร็จหลักสูตรการใช้เมาส์ระดับอนุบาล 3 เรียบร้อยแล้ว!<br>เตรียมตัวท่องอวกาศกันเลย!</p>
+            <button onclick="location.reload()" class="px-8 py-4 bg-purple-500 hover:bg-purple-600 text-white text-2xl font-bold rounded-full shadow-lg transform transition hover:scale-105 border-4 border-purple-300">
+                เล่นอีกครั้ง 🔄
+            </button>
+        </div>
+        <div id="rocket" class="absolute bottom-0 text-9xl rocket-fly hidden">🚀</div>
+        <!-- Stars Background -->
+        <div class="absolute inset-0 z-0 opacity-50" style="background-image: radial-gradient(#fff 1px, transparent 1px); background-size: 50px 50px;"></div>
+    </div>
+
+    <script>
+        // --- Game Configuration & Levels ---
+        const LEVELS = [
+            {
+                id: 1,
+                title: "ด่านที่ 1: ทักทายสัตว์เลี้ยง",
+                desc: "เรียนรู้จังหวะการดับเบิ้ลคลิก",
+                cards: ['🐶', '🐱'], // 2 pairs = 4 cards
+                gridClass: 'grid-cols-2 grid-rows-2',
+                cardSize: 'w-32 h-32 md:w-48 md:h-48',
+                gap: 'gap-8 md:gap-12',
+                bgClass: '',
+                mechanic: 'basic'
+            },
+            {
+                id: 2,
+                title: "ด่านที่ 2: ฟาร์มสุขสันต์",
+                desc: "เพิ่มความแม่นยำ เล็งให้ตรงก่อนคลิก",
+                cards: ['🐷', '🐮', '🦆'], // 3 pairs = 6 cards
+                gridClass: 'grid-cols-3 grid-rows-2',
+                cardSize: 'w-28 h-28 md:w-40 md:h-40',
+                gap: 'gap-4 md:gap-6',
+                bgClass: '',
+                mechanic: 'basic'
+            },
+            {
+                id: 3,
+                title: "ด่านที่ 3: ป่าใหญ่แสนสนุก",
+                desc: "การ์ดหมุนติ้วๆ และมีเสียงร้อง!",
+                cards: ['🐘', '🐒', '🦒', '🦁'], // 4 pairs = 8 cards
+                gridClass: 'grid-cols-4 grid-rows-2',
+                cardSize: 'w-24 h-24 md:w-36 md:h-36',
+                gap: 'gap-3 md:gap-5',
+                bgClass: '',
+                mechanic: 'spin-sound'
+            },
+            {
+                id: 4,
+                title: "ด่านที่ 4: ตะลุยใต้ทะเล",
+                desc: "เป้าหมายขยับได้ เลื่อนเมาส์ตามให้ทันนะ",
+                cards: ['🐬', '🐢', '🦀', '🐠', '🦑'], // 5 pairs = 10 cards
+                gridClass: 'grid-cols-5 grid-rows-2',
+                cardSize: 'w-20 h-20 md:w-32 md:h-32',
+                gap: 'gap-2 md:gap-4',
+                bgClass: 'bg-level-4',
+                mechanic: 'floating' // CSS animation on cards
+            },
+            {
+                id: 5,
+                title: "ด่านที่ 5: อาณาจักรไดโนเสาร์",
+                desc: "ระวังการ์ดไข่ไดโนเสาร์! มันจะสลับที่การ์ดหนูนะ",
+                // 5 pairs + 2 trap cards = 12 cards total
+                cards: ['🦖', '🦕', '🐊', '🐍', '🦎'], 
+                trapCard: '🥚',
+                trapCount: 2,
+                gridClass: 'grid-cols-4 grid-rows-3',
+                cardSize: 'w-20 h-20 md:w-28 md:h-28',
+                gap: 'gap-3 md:gap-4',
+                bgClass: 'bg-level-5',
+                mechanic: 'trap'
+            },
+            {
+                id: 6,
+                title: "ด่านที่ 6: สำรวจอวกาศปริศนา",
+                desc: "ด่านบอส! ห้ามเดามั่วนะ พลังดาวจะลด",
+                cards: ['🚀', '🛸', '👨‍🚀', '👽', '🪐', '🐶', '🐱', '🤖', '🌍', '🌠'], // 10 pairs = 20 cards
+                gridClass: 'grid-cols-5 grid-rows-4',
+                cardSize: 'w-16 h-16 md:w-24 md:h-24',
+                gap: 'gap-2 md:gap-3',
+                bgClass: 'bg-level-6',
+                mechanic: 'boss' // Star power, glow on single click
+            }
+        ];
+
+        // --- Game State ---
+        let currentLevelIndex = 0;
+        let boardCards = [];
+        let flippedCards = [];
+        let matchedPairs = 0;
+        let isBoardLocked = false;
+        
+        // Custom Double Click State
+        let lastClickTime = 0;
+        let lastClickedCardElement = null;
+        const DOUBLE_CLICK_DELAY = 800; // 0.8s window for kids
+
+        // Hint System
+        let hintTimer = null;
+        const HINT_DELAY = 10000; // 10 seconds
+
+        // Level 6 Boss Mechanics
+        let stars = 3;
+        let consecutiveMisses = 0;
+
+        // Audio Context (Initialized on first user interaction)
+        let audioCtx;
+
+        // --- STREAMING_CHUNK:Audio System and Sound Synthesis ---
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+        }
+
+        // Synthesize short game sounds
+        function playBeep(frequency, type, duration, volume = 0.1) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.start();
+            // Fade out to avoid clicks
+            gain.gain.setValueAtTime(volume, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        const Sounds = {
+            flip: () => playBeep(300, 'sine', 0.1),
+            singleClick: () => playBeep(150, 'triangle', 0.2, 0.05), // Woosh / low boop
+            match: () => {
+                playBeep(400, 'sine', 0.1, 0.1);
+                setTimeout(() => playBeep(600, 'sine', 0.2, 0.1), 100);
+            },
+            mismatch: () => {
+                playBeep(200, 'sawtooth', 0.2, 0.1);
+                setTimeout(() => playBeep(150, 'sawtooth', 0.3, 0.1), 200);
+            },
+            win: () => {
+                [400, 500, 600, 800].forEach((freq, i) => {
+                    setTimeout(() => playBeep(freq, 'square', 0.2, 0.1), i * 150);
+                });
+            },
+            loseStar: () => playBeep(100, 'sawtooth', 0.5, 0.2),
+            shuffle: () => playBeep(300, 'triangle', 0.5, 0.1),
+            // Text-to-Speech for animals (Level 3)
+            animal: (emoji) => {
+                const animalNames = {
+                    '🐘': 'แปร๊น แปร๊น ช้าง',
+                    '🐒': 'เจี๊ยก เจี๊ยก ลิง',
+                    '🦒': 'คอยาว ยีราฟ',
+                    '🦁': 'โฮก สิงโต'
+                };
+                if (animalNames[emoji] && 'speechSynthesis' in window) {
+                    const utterance = new SpeechSynthesisUtterance(animalNames[emoji]);
+                    utterance.lang = 'th-TH';
+                    utterance.rate = 1.2;
+                    utterance.pitch = 1.5;
+                    speechSynthesis.speak(utterance);
+                } else {
+                    Sounds.match(); // Fallback
+                }
+            }
+        };
+
+        // --- STREAMING_CHUNK:Core Game Logic & Initialization ---
+        function startGame() {
+            initAudio();
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-header').classList.remove('hidden');
+            document.getElementById('game-board-container').classList.remove('hidden');
+            loadLevel(currentLevelIndex);
+        }
+
+        function loadLevel(index) {
+            const level = LEVELS[index];
+            const board = document.getElementById('game-board');
+            
+            // Reset state
+            board.innerHTML = '';
+            flippedCards = [];
+            matchedPairs = 0;
+            isBoardLocked = false;
+            boardCards = [];
+            lastClickedCardElement = null;
+            hideHint();
+            
+            // Background setup
+            document.body.className = `w-screen h-screen flex flex-col items-center justify-center relative transition-colors duration-1000 ${level.bgClass || 'bg-blue-50'}`;
+            if(!level.bgClass) document.body.style.background = 'linear-gradient(135deg, #a8edea 0%, #fed6e3 100%)';
+            else document.body.style.background = ''; // Use tailwind class
+
+            // Header setup
+            document.getElementById('level-title').innerText = level.title;
+            const starContainer = document.getElementById('star-power');
+            
+            if (level.mechanic === 'boss') {
+                starContainer.classList.remove('hidden');
+                stars = 3;
+                consecutiveMisses = 0;
+                updateStarsDisplay();
+            } else {
+                starContainer.classList.add('hidden');
+            }
+
+            // Prepare Deck
+            let deck = [...level.cards, ...level.cards]; // Duplicate for pairs
+            
+            // Add traps if Level 5
+            if (level.mechanic === 'trap' && level.trapCard) {
+                for(let i=0; i<level.trapCount; i++) deck.push(level.trapCard);
+            }
+
+            // Shuffle
+            deck.sort(() => Math.random() - 0.5);
+            boardCards = deck;
+
+            // Setup Grid Classes
+            board.className = `grid w-full max-w-5xl justify-center items-center ${level.gridClass} ${level.gap}`;
+
+            // Render Cards
+            deck.forEach((emoji, i) => {
+                const card = document.createElement('div');
+                // Base card wrapper
+                card.className = `card perspective-1000 cursor-pointer relative ${level.cardSize} ${level.mechanic === 'floating' ? 'floating' : ''}`;
+                if (level.mechanic === 'floating') {
+                    // Randomize floating delay so they don't float synchronously
+                    card.style.animationDelay = `${Math.random() * 2}s`;
+                }
+                
+                card.dataset.emoji = emoji;
+                card.dataset.index = i;
+
+                // Inner 3D structure
+                card.innerHTML = `
+                    <div class="card-inner w-full h-full transform-style-3d absolute w-full h-full rounded-2xl shadow-lg border-4 border-white transition-all duration-300">
+                        <!-- Front (Back of the card physically, shown when hidden) -->
+                        <div class="card-front w-full h-full absolute backface-hidden bg-gradient-to-br from-yellow-300 to-orange-400 rounded-xl flex items-center justify-center text-4xl shadow-inner">
+                            ❓
+                        </div>
+                        <!-- Back (Front of the card physically, shown when flipped) -->
+                        <div class="card-back w-full h-full absolute backface-hidden rotate-y-180 bg-white rounded-xl flex items-center justify-center text-5xl md:text-7xl shadow-inner">
+                            ${emoji}
+                        </div>
+                    </div>
+                `;
+
+                // Event Listeners (Pointerdown for touch/mouse combo)
+                card.addEventListener('pointerdown', (e) => handleInteraction(e, card));
+                
+                board.appendChild(card);
+            });
+
+            resetHintTimer();
+        }
+
+        // --- STREAMING_CHUNK:Interaction and Double-Click Simulation ---
+        function handleInteraction(e, cardElement) {
+            e.preventDefault(); // Prevent text selection/zoom
+            initAudio();
+
+            if (isBoardLocked || cardElement.classList.contains('flipped') || cardElement.classList.contains('matched')) {
+                return;
+            }
+
+            const now = Date.now();
+            const timeSinceLastClick = now - lastClickTime;
+            
+            // Check for Custom Double Click
+            if (timeSinceLastClick < DOUBLE_CLICK_DELAY && lastClickedCardElement === cardElement) {
+                // IT IS A DOUBLE CLICK!
+                handleDoubleClick(cardElement);
+                // Reset to prevent triple click issues
+                lastClickTime = 0; 
+                lastClickedCardElement = null;
+            } else {
+                // IT IS A SINGLE CLICK
+                handleSingleClick(cardElement);
+                lastClickTime = now;
+                lastClickedCardElement = cardElement;
+            }
+        }
+
+        function handleSingleClick(cardElement) {
+            resetHintTimer();
+            const level = LEVELS[currentLevelIndex];
+            
+            // Visual feedback for single click
+            const inner = cardElement.querySelector('.card-inner');
+            
+            if (level.mechanic === 'boss') {
+                // Boss level: glow effect
+                Sounds.singleClick();
+                inner.classList.add('glow-effect');
+                setTimeout(() => inner.classList.remove('glow-effect'), 800);
+            } else {
+                // Normal level: wiggle effect
+                Sounds.singleClick();
+                inner.classList.add('wiggle');
+                setTimeout(() => inner.classList.remove('wiggle'), 400);
+            }
+        }
+
+        function handleDoubleClick(cardElement) {
+            resetHintTimer();
+            hideHint();
+            
+            const level = LEVELS[currentLevelIndex];
+            Sounds.flip();
+
+            // Flip the card
+            cardElement.classList.add('flipped');
+            flippedCards.push(cardElement);
+
+            // Remove glow if any
+            cardElement.querySelector('.card-inner').classList.remove('glow-effect');
+
+            // Trap Mechanic Check (Level 5)
+            if (level.mechanic === 'trap' && cardElement.dataset.emoji === level.trapCard) {
+                handleTrap(cardElement);
+                return;
+            }
+
+            if (flippedCards.length === 2) {
+                isBoardLocked = true;
+                setTimeout(checkMatch, 800);
+            }
+        }
+
+        // --- STREAMING_CHUNK:Match Checking and Level Specific Mechanics ---
+        function checkMatch() {
+            const [card1, card2] = flippedCards;
+            const level = LEVELS[currentLevelIndex];
+            const isMatch = card1.dataset.emoji === card2.dataset.emoji;
+
+            if (isMatch) {
+                // MATCHED!
+                matchedPairs++;
+                
+                if (level.mechanic === 'spin-sound') {
+                    Sounds.animal(card1.dataset.emoji);
+                    card1.classList.add('spin-out');
+                    card2.classList.add('spin-out');
+                } else {
+                    Sounds.match();
+                    // Fade out
+                    card1.style.opacity = '0';
+                    card2.style.opacity = '0';
+                    card1.style.pointerEvents = 'none';
+                    card2.style.pointerEvents = 'none';
+                }
+                
+                card1.classList.add('matched');
+                card2.classList.add('matched');
+
+                // Reset boss miss counter
+                if (level.mechanic === 'boss') {
+                    consecutiveMisses = 0;
+                }
+
+                // Check Win Condition
+                const totalPairs = (boardCards.length - (level.trapCount || 0)) / 2;
+                if (matchedPairs === totalPairs) {
+                    setTimeout(levelComplete, 1000);
+                }
+            } else {
+                // MISMATCH
+                Sounds.mismatch();
+                card1.classList.remove('flipped');
+                card2.classList.remove('flipped');
+
+                // Boss Mechanic: Star Power
+                if (level.mechanic === 'boss') {
+                    consecutiveMisses++;
+                    if (consecutiveMisses >= 3) {
+                        handleStarLoss();
+                    }
+                }
+            }
+
+            flippedCards = [];
+            isBoardLocked = false;
+            resetHintTimer();
+        }
+
+        // Level 5: Trap Logic (Shuffle remaining cards)
+        function handleTrap(trapCardElement) {
+            isBoardLocked = true;
+            Sounds.shuffle();
+            
+            // Show trap for a moment
+            setTimeout(() => {
+                trapCardElement.classList.remove('flipped');
+                
+                // Find all unflipped/unmatched cards
+                const allCards = Array.from(document.querySelectorAll('.card:not(.matched)'));
+                
+                // Calculate center for animation
+                const boardRect = document.getElementById('game-board').getBoundingClientRect();
+                const centerX = boardRect.width / 2;
+                const centerY = boardRect.height / 2;
+
+                // Animate to center
+                allCards.forEach(card => {
+                    const rect = card.getBoundingClientRect();
+                    const tx = centerX - (rect.left + rect.width / 2 - boardRect.left);
+                    const ty = centerY - (rect.top + rect.height / 2 - boardRect.top);
+                    card.style.setProperty('--tx', `${tx}px`);
+                    card.style.setProperty('--ty', `${ty}px`);
+                    card.classList.add('shuffling');
+                });
+
+                // Shuffle internal DOM order after animation
+                setTimeout(() => {
+                    allCards.forEach(c => c.classList.remove('shuffling'));
+                    
+                    // Shuffle array of remaining emojis
+                    let remainingEmojis = allCards.map(c => c.dataset.emoji);
+                    remainingEmojis.sort(() => Math.random() - 0.5);
+                    
+                    // Reassign emojis
+                    allCards.forEach((card, idx) => {
+                        card.dataset.emoji = remainingEmojis[idx];
+                        card.querySelector('.card-back').innerText = remainingEmojis[idx];
+                        // Reset flip state just in case
+                        card.classList.remove('flipped');
+                    });
+                    
+                    flippedCards = [];
+                    isBoardLocked = false;
+                    resetHintTimer();
+                }, 800);
+                
+            }, 1000);
+        }
+
+        // Level 6: Boss Mechanic (Lose Stars)
+        function handleStarLoss() {
+            consecutiveMisses = 0;
+            stars--;
+            updateStarsDisplay();
+            Sounds.loseStar();
+
+            if (stars <= 0) {
+                // Game Over - Restart Level
+                isBoardLocked = true;
+                setTimeout(() => {
+                    showModal("โธ่! พลังดาวหมดแล้ว 💫", "มาพยายามกันใหม่นะ เล็งให้ดีๆ ก่อนกด 2 ครั้ง", "💔");
+                    document.getElementById('msg-btn').onclick = () => {
+                        document.getElementById('message-overlay').classList.add('hidden');
+                        loadLevel(currentLevelIndex); // reload same level
+                    };
+                }, 500);
+            }
+        }
+
+        function updateStarsDisplay() {
+            for (let i = 1; i <= 3; i++) {
+                const starEl = document.getElementById(`star-${i}`);
+                if (i <= stars) {
+                    starEl.style.filter = 'grayscale(0%)';
+                    starEl.style.opacity = '1';
+                } else {
+                    starEl.style.filter = 'grayscale(100%)';
+                    starEl.style.opacity = '0.3';
+                }
+            }
+        }
+
+        // --- STREAMING_CHUNK:Hint System and Level Progression ---
+        function resetHintTimer() {
+            clearTimeout(hintTimer);
+            hideHint();
+            if(!isBoardLocked) {
+                hintTimer = setTimeout(showHint, HINT_DELAY);
+            }
+        }
+
+        function showHint() {
+            if (isBoardLocked) return;
+            // Find a random unflipped card
+            const unflipped = Array.from(document.querySelectorAll('.card:not(.flipped):not(.matched)'));
+            if (unflipped.length === 0) return;
+            
+            const target = unflipped[Math.floor(Math.random() * unflipped.length)];
+            const pointer = document.getElementById('hint-pointer');
+            
+            // Position pointer over target
+            const rect = target.getBoundingClientRect();
+            pointer.style.left = `${rect.left + rect.width / 2}px`;
+            pointer.style.top = `${rect.top + rect.height / 2}px`;
+            
+            pointer.classList.remove('hidden');
+        }
+
+        function hideHint() {
+            document.getElementById('hint-pointer').classList.add('hidden');
+        }
+
+        function showModal(title, desc, icon) {
+            document.getElementById('msg-title').innerText = title;
+            document.getElementById('msg-desc').innerHTML = desc;
+            document.getElementById('msg-icon').innerText = icon;
+            document.getElementById('message-overlay').classList.remove('hidden');
+        }
+
+        function levelComplete() {
+            clearTimeout(hintTimer);
+            hideHint();
+            Sounds.win();
+            
+            const level = LEVELS[currentLevelIndex];
+
+            if (currentLevelIndex === 4) { // Level 5 (Dino) complete - Trophy & Confetti
+                fireConfetti();
+                showModal("🏆 เซียนน้อย!", "หนูได้ถ้วยรางวัล 'นักดับเบิ้ลคลิกมือหนึ่ง' แล้ว! สุดยอดเลย!", "🏆");
+                document.getElementById('msg-btn').innerText = "ไปลุยด่านสุดท้าย ➡️";
+                document.getElementById('msg-btn').onclick = nextLevel;
+            } else if (currentLevelIndex === LEVELS.length - 1) { // Final Level Complete
+                showVictoryScreen();
+            } else {
+                showModal("เก่งมาก!", "หนูผ่านด่านนี้แล้ว ไปด่านต่อไปกันเถอะ", "⭐");
+                document.getElementById('msg-btn').innerText = "ไปด่านต่อไป ➡️";
+                document.getElementById('msg-btn').onclick = nextLevel;
+            }
+        }
+
+        function nextLevel() {
+            document.getElementById('message-overlay').classList.add('hidden');
+            currentLevelIndex++;
+            if (currentLevelIndex < LEVELS.length) {
+                loadLevel(currentLevelIndex);
+            }
+        }
+
+        // --- STREAMING_CHUNK:Visual Effects (Confetti & Victory) ---
+        function fireConfetti() {
+            const colors = ['#f44336', '#e91e63', '#9c27b0', '#673ab7', '#3f51b5', '#2196f3', '#03a9f4', '#00bcd4', '#009688', '#4CAF50', '#8BC34A', '#CDDC39', '#FFEB3B', '#FFC107', '#FF9800', '#FF5722'];
+            for (let i = 0; i < 100; i++) {
+                const confetti = document.createElement('div');
+                confetti.classList.add('confetti');
+                confetti.style.backgroundColor = colors[Math.floor(Math.random() * colors.length)];
+                confetti.style.left = `${Math.random() * 100}vw`;
+                confetti.style.top = `-10px`;
+                confetti.style.transform = `rotate(${Math.random() * 360}deg)`;
+                
+                document.body.appendChild(confetti);
+
+                const duration = Math.random() * 3 + 2;
+                
+                confetti.animate([
+                    { transform: `translate3d(0,0,0) rotate(0deg)`, opacity: 1 },
+                    { transform: `translate3d(${Math.random()*200 - 100}px, 100vh, 0) rotate(${Math.random()*720}deg)`, opacity: 0 }
+                ], {
+                    duration: duration * 1000,
+                    easing: 'cubic-bezier(.37,0,.63,1)',
+                    fill: 'forwards'
+                });
+
+                setTimeout(() => confetti.remove(), duration * 1000);
+            }
+        }
+
+        function showVictoryScreen() {
+            document.getElementById('game-header').classList.add('hidden');
+            document.getElementById('game-board-container').classList.add('hidden');
+            document.getElementById('message-overlay').classList.add('hidden');
+            
+            const vicScreen = document.getElementById('victory-screen');
+            vicScreen.classList.remove('hidden');
+            
+            // Rocket Animation
+            setTimeout(() => {
+                const rocket = document.getElementById('rocket');
+                rocket.classList.remove('hidden');
+                Sounds.win(); // Replay win sound for victory
+                
+                // Continuous confetti for victory
+                const confettiInterval = setInterval(fireConfetti, 1000);
+                setTimeout(() => clearInterval(confettiInterval), 5000);
+            }, 500);
+        }
+
+        // Initialize prevent default on touch to stop double-tap zoom globally on body
+        document.body.addEventListener('touchstart', function(e) {
+            if (e.target.tagName !== 'BUTTON') {
+                e.preventDefault();
+            }
+        }, { passive: false });
+
+    </script>
+</body>
+</html>
